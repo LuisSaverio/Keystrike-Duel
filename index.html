@@ -278,6 +278,7 @@
                         <option value="ALPHANUM" selected>A-Z & 0-9</option>
                         <option value="ALPHA">Letters Only (A-Z)</option>
                         <option value="NUM">Numbers Only (0-9)</option>
+                        <option value="WASD_ARROWS">WASD / Arrows</option>
                     </select>
                 </label>
             </div>
@@ -384,6 +385,13 @@
             NUM: "0123456789"
         };
 
+        const WASD_DIR_MAP = [
+            { dir: 'UP', p1Key: 'W', p1Label: 'W', p2Key: 'ARROWUP', p2Label: '↑' },
+            { dir: 'LEFT', p1Key: 'A', p1Label: 'A', p2Key: 'ARROWLEFT', p2Label: '←' },
+            { dir: 'DOWN', p1Key: 'S', p1Label: 'S', p2Key: 'ARROWDOWN', p2Label: '↓' },
+            { dir: 'RIGHT', p1Key: 'D', p1Label: 'D', p2Key: 'ARROWRIGHT', p2Label: '→' }
+        ];
+
         const EVENT_TYPES = [
             { id: 'SHIELD', name: 'SHIELD (2 BLOCKS)', icon: '🛡️' },
             { id: 'BIG_PUNCH', name: 'BIG PUNCH (STUN)', icon: '💥' },
@@ -409,6 +417,8 @@
                 hp: 100,
                 maxHp: 100,
                 key: 'A',
+                displayKey: 'A',
+                dir: null,
                 wins: 0,
                 combo: 0,
                 maxCombo: 0,
@@ -431,6 +441,8 @@
                 hp: 100,
                 maxHp: 100,
                 key: '9',
+                displayKey: '9',
+                dir: null,
                 wins: 0,
                 combo: 0,
                 maxCombo: 0,
@@ -515,21 +527,70 @@
         }
 
         function assignInitialKeys() {
-            state.p1.key = generateUniqueChar([]);
-            state.p2.key = generateUniqueChar([state.p1.key]);
+            if (state.poolType === 'WASD_ARROWS') {
+                const p1Choice = WASD_DIR_MAP[Math.floor(Math.random() * WASD_DIR_MAP.length)];
+                const p2Candidates = WASD_DIR_MAP.filter(d => d.dir !== p1Choice.dir);
+                const p2Choice = p2Candidates[Math.floor(Math.random() * p2Candidates.length)];
+
+                state.p1.key = p1Choice.p1Key;
+                state.p1.displayKey = p1Choice.p1Label;
+                state.p1.dir = p1Choice.dir;
+
+                state.p2.key = p2Choice.p2Key;
+                state.p2.displayKey = p2Choice.p2Label;
+                state.p2.dir = p2Choice.dir;
+            } else {
+                state.p1.key = generateUniqueChar([]);
+                state.p1.displayKey = state.p1.key;
+                state.p1.dir = null;
+
+                state.p2.key = generateUniqueChar([state.p1.key]);
+                state.p2.displayKey = state.p2.key;
+                state.p2.dir = null;
+            }
             syncKeyUI();
         }
 
         function regenerateAttackerKey(attacker, defender) {
-            attacker.key = generateUniqueChar([attacker.key, defender.key]);
+            if (state.poolType === 'WASD_ARROWS') {
+                const candidates = WASD_DIR_MAP.filter(d => d.dir !== attacker.dir && d.dir !== defender.dir);
+                const choice = candidates[Math.floor(Math.random() * candidates.length)];
+                attacker.key = attacker.id === 1 ? choice.p1Key : choice.p2Key;
+                attacker.displayKey = attacker.id === 1 ? choice.p1Label : choice.p2Label;
+                attacker.dir = choice.dir;
+            } else {
+                attacker.key = generateUniqueChar([attacker.key, defender.key]);
+                attacker.displayKey = attacker.key;
+                attacker.dir = null;
+            }
             syncKeyUI();
         }
 
         function regenerateBothKeys() {
-            const oldP1 = state.p1.key;
-            const oldP2 = state.p2.key;
-            state.p1.key = generateUniqueChar([oldP1, oldP2]);
-            state.p2.key = generateUniqueChar([state.p1.key, oldP2]);
+            if (state.poolType === 'WASD_ARROWS') {
+                const p1Candidates = WASD_DIR_MAP.filter(d => d.dir !== state.p1.dir && d.dir !== state.p2.dir);
+                const p1Choice = p1Candidates[Math.floor(Math.random() * p1Candidates.length)];
+                const p2Candidates = WASD_DIR_MAP.filter(d => d.dir !== p1Choice.dir && d.dir !== state.p2.dir);
+                const p2Choice = p2Candidates[Math.floor(Math.random() * p2Candidates.length)];
+
+                state.p1.key = p1Choice.p1Key;
+                state.p1.displayKey = p1Choice.p1Label;
+                state.p1.dir = p1Choice.dir;
+
+                state.p2.key = p2Choice.p2Key;
+                state.p2.displayKey = p2Choice.p2Label;
+                state.p2.dir = p2Choice.dir;
+            } else {
+                const oldP1 = state.p1.key;
+                const oldP2 = state.p2.key;
+                state.p1.key = generateUniqueChar([oldP1, oldP2]);
+                state.p1.displayKey = state.p1.key;
+                state.p1.dir = null;
+
+                state.p2.key = generateUniqueChar([state.p1.key, oldP2]);
+                state.p2.displayKey = state.p2.key;
+                state.p2.dir = null;
+            }
             syncKeyUI();
         }
 
@@ -537,18 +598,18 @@
             const isEvent = state.activeEvent !== null;
 
             const p1Blinded = state.p1.blindTimer > 0;
-            p1KeyDisplay.textContent = p1Blinded ? '?' : state.p1.key;
-            touchP1Label.textContent = p1Blinded ? '?' : state.p1.key;
+            p1KeyDisplay.textContent = p1Blinded ? '?' : state.p1.displayKey;
+            touchP1Label.textContent = p1Blinded ? '?' : state.p1.displayKey;
             p1KeyDisplay.classList.toggle('event-key-active', isEvent && !p1Blinded);
             p1KeyDisplay.classList.toggle('blinded-key', p1Blinded);
-            p1PromptTag.textContent = p1Blinded ? 'BLINDED!' : (isEvent ? '★ EVENT ★' : 'P1 KEY');
+            p1PromptTag.textContent = p1Blinded ? 'BLINDED!' : (isEvent ? '★ EVENT ★' : (state.poolType === 'WASD_ARROWS' ? 'P1 WASD' : 'P1 KEY'));
 
             const p2Blinded = state.p2.blindTimer > 0;
-            p2KeyDisplay.textContent = p2Blinded ? '?' : state.p2.key;
-            touchP2Label.textContent = p2Blinded ? '?' : state.p2.key;
+            p2KeyDisplay.textContent = p2Blinded ? '?' : state.p2.displayKey;
+            touchP2Label.textContent = p2Blinded ? '?' : state.p2.displayKey;
             p2KeyDisplay.classList.toggle('event-key-active', isEvent && !p2Blinded);
             p2KeyDisplay.classList.toggle('blinded-key', p2Blinded);
-            p2PromptTag.textContent = p2Blinded ? 'BLINDED!' : (isEvent ? '★ EVENT ★' : 'P2 KEY');
+            p2PromptTag.textContent = p2Blinded ? 'BLINDED!' : (isEvent ? '★ EVENT ★' : (state.poolType === 'WASD_ARROWS' ? 'P2 ARROWS' : 'P2 KEY'));
 
             if (isEvent) {
                 eventBanner.classList.remove('hidden');
@@ -857,6 +918,10 @@
             if (state.status !== GAME_STATE.FIGHTING) return;
 
             const pressed = e.key.toUpperCase();
+            if (['ARROWUP', 'ARROWDOWN', 'ARROWLEFT', 'ARROWRIGHT'].includes(pressed)) {
+                e.preventDefault();
+            }
+
             if (pressed === state.p1.key) {
                 e.preventDefault();
                 handlePlayerStrike(1);
